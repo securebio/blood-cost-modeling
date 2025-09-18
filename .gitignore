@@ -1,5 +1,6 @@
 # Ignore folders
 scripts/archive
+plots
 data
 output
 results

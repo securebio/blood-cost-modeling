@@ -102,18 +102,22 @@ simulate_single_outbreak_on_weekly_basis <- function(
         individuals_sampled,
         shedding_population / total_population_size
       )
-      expected_viral_reads <- (individuals_shedding_viral_reads /
-        individuals_sampled) *
-        mu *
-        sequencing_depth
-      # Size parameter scales with number of shedders since more shedders
-      # smooth out individual variation in shedding levels
-      weekly_viral_reads <- rnbinom(
-        1,
-        size = individuals_shedding_viral_reads / cv_squared,
-        mu = expected_viral_reads
-      )
-      total_pathogen_reads <- total_pathogen_reads + weekly_viral_reads
+      # Skip if no infected individuals were sampled to avoid rnbinom(1, size=0, mu=0)
+      # which returns NA
+      if (individuals_shedding_viral_reads > 0) {
+        expected_viral_reads <- (individuals_shedding_viral_reads /
+          individuals_sampled) *
+          mu *
+          sequencing_depth
+        # Size parameter scales with number of shedders since more shedders
+        # smooth out individual variation in shedding levels
+        weekly_viral_reads <- rnbinom(
+          1,
+          size = individuals_shedding_viral_reads / cv_squared,
+          mu = expected_viral_reads
+        )
+        total_pathogen_reads <- total_pathogen_reads + weekly_viral_reads
+      }
       # Detection occurred
       if (total_pathogen_reads >= read_detection_threshold) {
         # Calculate total infections from week 1 to detection week
