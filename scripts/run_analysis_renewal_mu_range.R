@@ -141,12 +141,7 @@ source("scripts/functions.R")
 # -----------------------------------------------------------------------------
 # Cost parameters (match plot_figures.R)
 # -----------------------------------------------------------------------------
-cost_per_individual_sample              <- 5.00
-cost_sample_processing_per_week         <- 500
-cost_per_billion_reads_sequencing       <- 2500
-cost_per_billion_reads_data_processing  <- 1
-cost_per_billion_reads_storage_per_week <- 0.25
-annual_labor_cost                       <- 650000
+donor_equivalents_per_pool <- 96
 
 hiv_mu <- 1.26e-5
 
@@ -169,18 +164,24 @@ results <- read_tsv(input_tsv, show_col_types = FALSE)
 # -----------------------------------------------------------------------------
 cost_breakdown <- results %>%
   mutate(
-    depth_billion      = optimal_depth / 1e9,
-    sample_acquisition = cost_per_individual_sample * individuals_sampled * 52,
-    sample_processing  = cost_sample_processing_per_week * 52,
-    sequencing         = depth_billion * cost_per_billion_reads_sequencing * 52,
-    data_processing    = depth_billion * cost_per_billion_reads_data_processing * 52,
-    data_storage       = calc_cumulative_storage_cost(
-      calc_storage_unit_cost(depth_billion, cost_per_billion_reads_storage_per_week),
-      num_weeks_in_period = 52
+    depth_billion = optimal_depth / 1e9,
+    cost_components = purrr::map2(
+      depth_billion,
+      individuals_sampled,
+      ~ calc_annual_cost_components(
+        sequencing_depth_billion_reads_per_week = .x,
+        num_individuals_sampled_per_week = .y,
+        donor_equivalents_per_pool = donor_equivalents_per_pool
+      )
     ),
-    labor       = annual_labor_cost,
-    annual_cost = sample_acquisition + sample_processing + sequencing +
-      data_processing + data_storage + labor,
+    sample_access = purrr::map_dbl(cost_components, "sample_access"),
+    laboratory_processing = purrr::map_dbl(cost_components, "laboratory_processing"),
+    sequencing = purrr::map_dbl(cost_components, "sequencing"),
+    labor = purrr::map_dbl(cost_components, "labor"),
+    data_analysis_storage_cloud =
+      purrr::map_dbl(cost_components, "data_analysis_storage_cloud"),
+    annual_cost = sample_access + laboratory_processing + sequencing +
+      labor + data_analysis_storage_cloud,
     # Label mus by their ratio to the HIV central estimate (robust to
     # round-trip float noise from TSV write/read)
     mu_label = case_when(
@@ -194,8 +195,8 @@ cost_breakdown <- results %>%
   select(mu, mu_label, target_cumulative_incidence,
          individuals_sampled, prob_infected_donates,
          optimal_depth, depth_billion, annual_reads,
-         sample_acquisition, sample_processing, sequencing,
-         data_processing, data_storage, labor, annual_cost,
+         sample_access, laboratory_processing, sequencing,
+         labor, data_analysis_storage_cloud, annual_cost,
          converged, achieved_prob, relative_error)
 
 write_tsv(cost_breakdown, output_tsv)
@@ -221,11 +222,11 @@ for (lbl in mu_labels_ordered) {
       CI            = percent(target_cumulative_incidence, accuracy = 0.0001),
       `Seq/wk (B)`  = comma(depth_billion, accuracy = 0.01),
       `Annual cost` = paste0("$", comma(round(annual_cost))),
-      `Acq %`       = percent(sample_acquisition / annual_cost, accuracy = 1),
+      `Access %`    = percent(sample_access / annual_cost, accuracy = 1),
+      `Lab %`       = percent(laboratory_processing / annual_cost, accuracy = 1),
       `Seq %`       = percent(sequencing         / annual_cost, accuracy = 1),
       `Labor %`     = percent(labor              / annual_cost, accuracy = 1),
-      `Other %`     = percent((sample_processing + data_processing + data_storage)
-                              / annual_cost, accuracy = 1),
+      `Data %`      = percent(data_analysis_storage_cloud / annual_cost, accuracy = 1),
       Converged     = converged
     )
   print(display, n = Inf)

@@ -1,4 +1,6 @@
-library(docstring)
+if (requireNamespace("docstring", quietly = TRUE)) {
+  library(docstring)
+}
 
 # =============================================================================
 # HELPER FUNCTION
@@ -608,4 +610,49 @@ calc_total_cost_per_year <- function(
   )
   cost_annual <- (cost_weekly_ops * 52) + cumulative_storage + annual_labor_cost
   return(cost_annual)
+}
+
+calc_annual_cost_components <- function(
+    sequencing_depth_billion_reads_per_week,
+    num_individuals_sampled_per_week,
+    donor_equivalents_per_pool = 96,
+    cost_per_sample_access_pool = 250,
+    cost_per_lab_processing_pool = 100,
+    fixed_lab_processing_cost_per_week = 500,
+    cost_per_billion_reads_sequencing = 2500,
+    cost_per_billion_reads_data_processing = 50,
+    annual_data_infrastructure_cost = 100000,
+    annual_labor_cost = 900000
+) {
+  sample_access <- num_individuals_sampled_per_week /
+    donor_equivalents_per_pool * cost_per_sample_access_pool * 52
+  laboratory_processing <- fixed_lab_processing_cost_per_week * 52 +
+    num_individuals_sampled_per_week / donor_equivalents_per_pool *
+    cost_per_lab_processing_pool * 52
+  sequencing <- sequencing_depth_billion_reads_per_week *
+    cost_per_billion_reads_sequencing * 52
+  data_analysis <- sequencing_depth_billion_reads_per_week *
+    cost_per_billion_reads_data_processing * 52
+  data_analysis_storage_cloud <- data_analysis +
+    annual_data_infrastructure_cost
+
+  c(
+    sample_access = sample_access,
+    laboratory_processing = laboratory_processing,
+    sequencing = sequencing,
+    labor = annual_labor_cost,
+    data_analysis_storage_cloud = data_analysis_storage_cloud
+  )
+}
+
+calc_total_cost_per_year_pooled <- function(
+    sequencing_depth_billion_reads_per_week,
+    num_individuals_sampled_per_week,
+    ...
+) {
+  sum(calc_annual_cost_components(
+    sequencing_depth_billion_reads_per_week = sequencing_depth_billion_reads_per_week,
+    num_individuals_sampled_per_week = num_individuals_sampled_per_week,
+    ...
+  ))
 }
